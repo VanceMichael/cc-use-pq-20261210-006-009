@@ -64,7 +64,7 @@ function inputSources(reader:SliceReader):Buffer[] {
   return inputs;
 }
 
-export function openAudit(raw:Buffer) {
+function parseAudit(raw:Buffer) {
   check(raw.length<=MAX_AUDIT,'limit','audit file exceeds byte budget');
   check(raw.length>32,'short','audit summary is absent');
   const content=raw.subarray(0,-32);
@@ -76,7 +76,16 @@ export function openAudit(raw:Buffer) {
   const expected=reader.read(32).toString('hex');
   const inputs=inputSources(reader);
   reader.done();
+  return {registry,order,expected,inputs};
+}
+
+export function openAudit(raw:Buffer) {
+  const {registry,order,expected,inputs}=parseAudit(raw);
   const actual=reviewInbox(inputs,registry,order);
   check(actual.complete && actual.id===expected,'integrity','audit claim does not match the original review');
   return {verified:true,archive:hex(raw),order,registry,report:actual};
+}
+
+export function auditInputs(raw:Buffer):Buffer[] {
+  return parseAudit(raw).inputs;
 }

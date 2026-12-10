@@ -34,7 +34,7 @@ export function packDelivery(input:{station:string;raw:Buffer}[]):Buffer {
   return Buffer.concat([body,sha(body)]);
 }
 
-function deliveryRecords(pack:Buffer):Receipted[] {
+export function deliveryRecords(pack:Buffer):Receipted[] {
   check(pack.length<=MAX_BUNDLE,'limit','delivery file exceeds byte budget');
   check(pack.length>32,'short','delivery summary is absent');
   const body=pack.subarray(0,-32);

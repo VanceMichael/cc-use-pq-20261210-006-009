@@ -5,6 +5,7 @@ import { MAX_INBOX, MAX_SHIPMENTS } from './desk/receiving.js';
 import { accessionReport, followUpReport, summarizeInterval } from './desk/inspection.js';
 import { stationInventory } from './desk/inventory.js';
 import { DELIVERY_BOUNDS, openDelivery, packDelivery, stationReceipt } from './files/handoff.js';
+import { issueJoint, MAX_DELIVERIES, MAX_JOINT, openJoint } from './files/joint.js';
 import { bindRegistry, workOrderOf } from './desk/registry.js';
 import { compareReview, locateTick, reviewInbox } from './desk/review.js';
 import { issueAudit, MAX_AUDIT, openAudit } from './files/audit.js';
@@ -25,6 +26,8 @@ const usage=[
   'handoff DESTINATION RECEIVER AUDIT [RECEIVER AUDIT]…',
   'list-handoff DELIVERY',
   'receipt DELIVERY RECEIVER FIRST_TICK LAST_TICK',
+  'joint OUTPUT FIRST_TICK LAST_TICK DELIVERY…',
+  'joint-verify JOINT',
 ];
 
 function arg(args:string[], i:number, label:string):string {
@@ -104,6 +107,35 @@ export async function command(action:string|undefined,args:string[]):Promise<unk
     const receipt=openDelivery(packed);
     await stageOutput(output,packed);
     return receipt;
+  }
+  if (action==='joint') {
+    check(args.length>=4,'input','joint needs a destination, a tick range and deliveries');
+    const output=arg(args,0,'joint destination');
+    const first=minute(arg(args,1,'first tick'));
+    const last=minute(arg(args,2,'last tick'));
+    const paths=args.slice(3);
+    check(paths.length<=MAX_DELIVERIES,'limit','delivery count invalid');
+    const deliveries=[];
+    for (const path of paths) {
+      deliveries.push(await bytesFrom(path,DELIVERY_BOUNDS.maximumBytes));
+    }
+    const raw=issueJoint(deliveries,first,last);
+    const receipt=openJoint(raw);
+    await stageOutput(output,raw);
+    const stations=receipt.report.stations;
+    return {
+      joint:receipt.archive,
+      report:receipt.report.id,
+      bytes:raw.length,
+      confirmed:stations.filter(row=>row.status==='confirmed').map(row=>row.station),
+      partial:stations.filter(row=>row.status==='partial').map(row=>row.station),
+      held:stations.filter(row=>row.status==='held').map(row=>row.station),
+      competitions:receipt.report.competitions.length,
+    };
+  }
+  if (action==='joint-verify') {
+    exact(args,1);
+    return openJoint(await bytesFrom(arg(args,0,'joint credential'),MAX_JOINT));
   }
   if (action==='accession') {
     const registry=bindRegistry(await document(arg(args,0,'registry')));
